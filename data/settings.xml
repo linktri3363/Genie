@@ -1,7 +1,7 @@
 <?xml version="1.1" ?>
 <settings>
     <global>
-        <auto_solve>false</auto_solve>
+        <auto_solve>true</auto_solve>
         <auto_warp_all>false</auto_warp_all>
         <auto_warp_family>false</auto_warp_family>
         <auto_warp_nm>false</auto_warp_nm>
