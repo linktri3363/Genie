@@ -3,9 +3,9 @@
     <global>
         <auto_solve>true</auto_solve>
         <auto_warp_all>false</auto_warp_all>
-        <auto_warp_family>false</auto_warp_family>
-        <auto_warp_nm>false</auto_warp_nm>
-        <auto_warp_single>false</auto_warp_single>
+        <auto_warp_family>true</auto_warp_family>
+        <auto_warp_nm>true</auto_warp_nm>
+        <auto_warp_single>true</auto_warp_single>
         <hud>
             <bg>
                 <alpha>175</alpha>
@@ -45,6 +45,14 @@
                 </stroke>
             </text>
         </hud>
-        <rune_runner />
+        <rune_runner>Linktri</rune_runner>
+        <ui>
+            <auto_open>true</auto_open>
+            <font_size>10</font_size>
+            <opacity>150</opacity>
+            <show_help>true</show_help>
+            <x>158.47808837891</x>
+            <y>429.85626220703</y>
+        </ui>
     </global>
 </settings>
