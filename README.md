@@ -18,9 +18,16 @@ Eliminate Specified Enemy — `/check`s mobs to find the "Impossible to gauge" t
 Eliminate Specified Enemies (Family) — Uses widescan to find and deduce the family of special monsters and then displays them on HUD. If auto-warp is turned on, it will warp to each mob in the family until all mobs are cleared.
 Rune of Transfer Automation — Define a "runner" who handles interacting with the Rune Of Transfer on objective complete (`up` to advance, `exit` to leave).
 HUD — Run timer (with penalties), floor number / time / average, token-reward estimate, objective text, plus target/lamp/Archaic Gear lists with color-coded distances.
+Click Panel — A see-through window with a button for every feature, in the same style as MacroBuilder, AutoControl and bluGuide. Open it with `//genie ui`. It opens by itself when you enter Nyzul Isle and closes when you leave (turn that off with `//genie ui auto`). Each button runs the same command you could type, toggles light up when they're on, and hovering a button explains what it does. Click a party member's name to make them the rune runner. Drag the title bar to move it.
 ---
 Commands
 Works under any prefix: `//genie`, `//ge`, or `//gn`.
+Panel
+Command	Description
+`ui`	Open or close the click panel.
+`ui auto`	Toggle opening the panel automatically in Nyzul Isle (default ON).
+`ui opacity <0-255>`	Set how see-through the panel background is (0 = clear, 255 = solid; default 225).
+`ui reset`	Move the panel back to its starting spot.
 Automation
 Command	Description
 `auto`	Toggle auto-solve on lamp floors (default OFF).
@@ -32,6 +39,7 @@ Command	Description
 `solve`	Start the lamp solver manually.
 `pause` / `resume` / `cancel`	Pause, resume, or stop the solver.
 `certify`	Tell all party members (IPC) to poke the certification lamp.
+`poke [a-e]`	Poke lamp A–E, or the nearest lamp with no letter.
 Rune Runner
 Command	Description
 `runner <name>` / `me` / `none`	Set / self-assign / clear the rune clicker. No arg = show current.
@@ -47,6 +55,7 @@ Command	Description
 `wsnm`	Find the NM via widescan.
 `wsgo`	Widescan-find the NM and teleport.
 `wscount`	Count / list all enemies via widescan.
+`rescan`	Clear the widescan list and scan again.
 `scan [all]`	List NMs (or every NPC entity with `all`).
 `nmlist`	List confirmed NM DAT indices.
 Misc
@@ -55,6 +64,9 @@ Command	Description
 `settings`	Print all current character settings.
 `save`	Save settings to disk.
 `help`	Print the in-game command list.
+`debug`	Toggle debug mode (extra chat output).
+`loglamps [label]`	Debug: log every lamp's state.
+`capture [label] [seconds]`	Debug: log packets to `data/packet_capture.log` (default 8 seconds).
 ---
 Settings
-Saved per character to `data/genie_state_<name>.lua` (toggles + runner) and `data/settings.xml` (HUD position/colors). `rune_mode`, `autocertify`, and `debug` reset to defaults on load.
+Saved per character to `data/genie_state_<name>.lua` (toggles + runner) and `data/settings.xml` (HUD and panel position/colors). `rune_mode`, `autocertify`, and `debug` reset to defaults on load.

@@ -26,6 +26,13 @@ defaults.hud = {
     text = { font = 'Segoe UI', size = 12, alpha = 255, red = 188, green = 131, blue = 246 },
     bg = { alpha = 175, red = 50, green = 50, blue = 50 },
 }
+defaults.ui = {}                  -- the //genie ui click panel
+defaults.ui.x = 300
+defaults.ui.y = 200
+defaults.ui.font_size = 10
+defaults.ui.opacity = 225         -- panel background, 0 (clear) to 255 (solid)
+defaults.ui.show_help = true
+defaults.ui.auto_open = true      -- open the panel when you enter Nyzul Isle, close it when you leave
 
 settings = config.load(defaults)
 
@@ -108,6 +115,9 @@ function settings_save()
 end
 
 genie_settings = settings
+
+genie_ui = require('ui')
+genie_ui.init(settings.ui)
 
 -------------------------------------------------------------------------------
 -- HUD text box
@@ -2220,7 +2230,7 @@ end
 local CMD_GROUP_B = {
     autocertify=1, runner=1, runtest=1, mode=1, runnow=1, release=1,
     findnm=1, gotonm=1, nm=1, ['goto']=1, scan=1, nmlist=1,
-    loglamps=1, capture=1, rescan=1, wsnm=1, wscount=1, wsgo=1, help=1, save=1, settings=1,
+    loglamps=1, capture=1, rescan=1, wsnm=1, wscount=1, wsgo=1, help=1, save=1, settings=1, ui=1,
 }
 local function handle_cmd_b(cmd, arg)
     if not CMD_GROUP_B[cmd] then return false end
@@ -2299,6 +2309,22 @@ local function handle_cmd_b(cmd, arg)
 
     elseif cmd == 'release' then
         do_release()
+
+    elseif cmd == 'ui' then
+        local sub = arg[2] and arg[2]:lower()
+        if sub == 'reset' then
+            genie_ui.reset_pos()
+            windower.add_to_chat(200, 'Genie: Panel moved back to its starting spot.')
+        elseif sub == 'auto' then
+            settings.ui.auto_open = not settings.ui.auto_open
+            pcall(function() settings:save('all') end)
+            windower.add_to_chat(200, ('Genie: Open panel in Nyzul Isle automatically: %s'):format(settings.ui.auto_open and 'ON' or 'OFF'))
+        elseif sub == 'opacity' and tonumber(arg[3]) then
+            genie_ui.set_opacity(tonumber(arg[3]))
+            windower.add_to_chat(200, ('Genie: Panel opacity %d (0 = clear, 255 = solid).'):format(settings.ui.opacity))
+        else
+            genie_ui.toggle()
+        end
 
     elseif cmd == 'findnm' then
         local nm = find_nyzul_nm()
@@ -2529,6 +2555,7 @@ local function handle_cmd_b(cmd, arg)
 
     elseif cmd == 'help' then
         windower.add_to_chat(200, 'Genie Commands:')
+        windower.add_to_chat(200, '  //genie ui - Open or close the click panel (ui reset | ui auto | ui opacity <0-255>)')
         windower.add_to_chat(200, '  //genie auto - Toggle auto-solve on lamp floors (default: OFF)')
         windower.add_to_chat(200, '  //genie warp [nm|all|family|single] - Toggle auto-warp per floor type')
         windower.add_to_chat(200, '  //genie next - Teleport to nearest enemy on kill floors')
@@ -2552,9 +2579,12 @@ local function handle_cmd_b(cmd, arg)
         windower.add_to_chat(200, '  //genie pause - Pause solver')
         windower.add_to_chat(200, '  //genie resume - Resume paused solver')
         windower.add_to_chat(200, '  //genie cancel - Stop solver')
+        windower.add_to_chat(200, '  //genie rescan - Clear the widescan list and scan again')
         windower.add_to_chat(200, '  //genie debug - Toggle debug mode')
+        windower.add_to_chat(200, '  //genie loglamps [label] - Debug: log every lamp state')
+        windower.add_to_chat(200, '  //genie capture [label] [seconds] - Debug: log packets (default 8s)')
         windower.add_to_chat(200, '  //genie settings - Show all current settings')
-        windower.add_to_chat(200, '  //genie save - Save all current settings to data/settings.xml')
+        windower.add_to_chat(200, '  //genie save - Save all current settings (data/genie_state_<name>.lua and data/settings.xml)')
         windower.add_to_chat(200, '  //genie help - Show this text')
 
     end
@@ -2571,6 +2601,11 @@ windower.register_event('addon command', function(...)
     if not handle_cmd_a(cmd, arg) and not handle_cmd_b(cmd, arg) then
         windower.add_to_chat(167, 'Genie: Unknown command. //genie help')
     end
+end)
+
+windower.register_event('mouse', function(kind, x, y, delta, blocked)
+    if blocked then return end
+    return genie_ui.mouse(kind, x, y, delta)
 end)
 
 windower.register_event('outgoing chunk', function(id, data, modified, injected, blocked)
@@ -3390,6 +3425,8 @@ end)
 -- Main loop (prerender)
 -------------------------------------------------------------------------------
 windower.register_event('prerender', function()
+    genie_ui.tick()
+
     if specified_enemy_floor or specified_enemies_floor then
         process_check_queue()
     end
@@ -3487,7 +3524,9 @@ windower.register_event('prerender', function()
                 potential_tokens = 0
                 token_refresh_armband()
                 token_refresh_party_size()
+                if settings.ui.auto_open and not genie_ui.is_open() then genie_ui.open() end
             elseif lastZone == 77 then
+                if settings.ui.auto_open and genie_ui.is_open() then genie_ui.close() end
                 if debugmode then
                     windower.add_to_chat(200, 'Genie Debug: Nyzul Isle exited.')
                 end
