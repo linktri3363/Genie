@@ -1,0 +1,5 @@
+# Per-user settings and saved state (created on first load)
+settings.xml
+data/settings.xml
+genie_state_*.lua
+data/genie_state_*.lua
