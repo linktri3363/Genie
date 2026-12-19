@@ -70,3 +70,5 @@ Command	Description
 ---
 Settings
 Saved per character to `data/genie_state_<name>.lua` (toggles + runner) and `data/settings.xml` (HUD and panel position/colors). `rune_mode`, `autocertify`, and `debug` reset to defaults on load.
+These files are created automatically in the addon's `data/` folder the first time Genie loads or saves; nothing needs to be copied in.
+The NM lookup in the game data finds your FFXI install through Windower, so it works on non-default install locations.

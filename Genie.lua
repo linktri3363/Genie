@@ -162,7 +162,8 @@ for _, name in ipairs(NYZUL_NMS) do NYZUL_NM_SET[name] = true end
 -- DAT-based NM lookup
 -------------------------------------------------------------------------------
 local NYZUL_DATS = { 'ROM4\\1\\76.DAT' }
-local FFXI_PATH  = 'C:\\Program Files (x86)\\PlayOnline\\SquareEnix\\FINAL FANTASY XI\\'
+local FFXI_PATH  = windower.ffxi_path or 'C:\\Program Files (x86)\\PlayOnline\\SquareEnix\\FINAL FANTASY XI\\'
+if not FFXI_PATH:match('[\\/]$') then FFXI_PATH = FFXI_PATH .. '\\' end
 
 local nm_dat_indices = nil
 
@@ -745,6 +746,7 @@ local function setup_rune_poke(rune)
             opt = opt,
             spoof_count = 2,
             state = 'POKE',
+            poke_time = os.clock(),
             is_rune = true,
         }
         request_entity(rune.index)
@@ -884,6 +886,7 @@ local function start_widescan(mode, callback)
     ws_scan.nm_found = nil
     ws_scan.mob_count = 0
     ws_scan.callback = callback
+    ws_scan.start_time = os.clock()
     local p = packets.new('outgoing', 0x0F4)
     p['Flags'] = 1
     packets.inject(p)
@@ -1290,7 +1293,7 @@ solver_activate_next = function()
         if perm then
             local order = {}
             for i, lamp_pos in ipairs(perm) do
-                order[i] = get_lamp_letter(solver_lamps[lamp_pos].index)
+                if solver_lamps[lamp_pos] then order[#order+1] = get_lamp_letter(solver_lamps[lamp_pos].index) end
             end
             order_str = ' (order: ' .. table.concat(order, ' -> ') .. ')'
         end
@@ -1427,6 +1430,9 @@ local function reset_lamps()
     specified_enemies_list = {}
     ws_cache.mobs = {}
     ws_cache.last_refresh = 0
+    solver_known_prefix = {}
+    lamp_unlit_set = {}
+    solver_step_clicks = {}
     clear_check_cache()
     for k in pairs(tLamps) do
         tLamps[k] = {}
@@ -1452,7 +1458,9 @@ end
 local function display()
     local new_text = ''
     local player = windower.ffxi.get_player()
+    if not player then return end
     local playerpos = windower.ffxi.get_mob_by_index(player.index)
+    if not playerpos then return end
     local lampCountCheck = 0
 
     if eventClock ~= nil then
@@ -2598,10 +2606,45 @@ windower.register_event('addon command', function(...)
         return
     end
     local cmd = arg[1]:lower()
-    if not handle_cmd_a(cmd, arg) and not handle_cmd_b(cmd, arg) then
+    if CMD_GROUP_A[cmd] then
+        handle_cmd_a(cmd, arg)
+    elseif CMD_GROUP_B[cmd] then
+        handle_cmd_b(cmd, arg)
+    else
         windower.add_to_chat(167, 'Genie: Unknown command. //genie help')
     end
 end)
+
+-------------------------------------------------------------------------------
+-- Poke timeout: the NPC never opened its menu after a poke
+-------------------------------------------------------------------------------
+poke_timeouts = 0
+function poke_timed_out()
+    local t = poke_target
+    poke_target = nil
+    poke_timeouts = poke_timeouts + 1
+    if t.is_rune then
+        if rune_active then
+            windower.add_to_chat(167, 'Genie: Rune did not answer - retrying...')
+            coroutine.schedule(poke_rune, 1.0)
+        end
+    elseif t.is_simultaneous then
+        if not simultaneous_floor then return end
+        if poke_timeouts > 5 then
+            windower.add_to_chat(167, 'Genie: Lamps stopped answering. Cancelling simultaneous lamps.')
+            simultaneous_floor = false
+            simultaneous_lamps = {}
+            simultaneous_step = 0
+            simultaneous_done_time = 0
+            poke_timeouts = 0
+            return
+        end
+        simultaneous_step = math.max(0, simultaneous_step - 1)
+        coroutine.schedule(simultaneous_activate_next, 1.0)
+    else
+        windower.add_to_chat(167, ('Genie: No menu after poking index %d - gave up.'):format(t.index or 0))
+    end
+end
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     if blocked then return end
@@ -2618,6 +2661,7 @@ windower.register_event('outgoing chunk', function(id, data, modified, injected,
         poke_target.spoof_count = poke_target.spoof_count + 1
         if poke_target.spoof_count >= 2 then
             poke_target.state = 'POKE'
+            poke_target.poke_time = os.clock()
             request_entity(poke_target.index)
             local poke = packets.new('outgoing', 0x01A)
             poke['Target']       = poke_target.npc_id
@@ -2768,6 +2812,7 @@ windower.register_event('incoming chunk', function(id, data)
         end
 
     elseif id == 0x034 and poke_target and poke_target.state == 'POKE' then
+        poke_timeouts = 0
         local p = packets.parse('incoming', data)
         if not p then return end
         local mid = p['Menu ID']
@@ -2904,6 +2949,9 @@ end)
 windower.register_event('zone change', function(new_id, old_id)
     currentZone = new_id
     poke_target = nil
+    poke_timeouts = 0
+    ws_scan.active = false
+    ws_scan.callback = nil
     rune_active = false
     rune_mode = 'up'
     clear_check_cache()
@@ -3206,6 +3254,9 @@ local function handle_nyzul_text(original)
                             solver_perm_idx = 0
                             solver_step = 0
                             solver_wait_time = 0
+                            solver_known_prefix = {}
+                            lamp_unlit_set = {}
+                            solver_step_clicks = {}
                             solver_active = true
                             objectiveCompleted = false
                             windower.add_to_chat(200, ('Genie SOLVER: Found %d lamps. %d permutations to try. Starting...'):format(
@@ -3457,6 +3508,21 @@ windower.register_event('prerender', function()
         ws_throttled_position_refresh()
     end
 
+    if ws_scan.active and ws_scan.start_time and os.clock() - ws_scan.start_time > 10.0 then
+        ws_scan.active = false
+        if debugmode then
+            windower.add_to_chat(167, ('Genie: Widescan got no end-of-scan reply after 10s (%d entities so far).'):format(#ws_scan.results))
+        end
+        local cb = ws_scan.callback
+        ws_scan.callback = nil
+        if cb then cb(ws_scan.results) end
+    end
+
+    if poke_target and poke_target.state == 'POKE' and not poke_target.is_solver
+       and poke_target.poke_time and os.clock() - poke_target.poke_time > 6.0 then
+        poke_timed_out()
+    end
+
     if certify_state.active and os.clock() - certify_state.last_poke_time > certify_state.retry_interval then
         if certify_state.retry_count >= certify_state.max_retries then
             windower.add_to_chat(167, ('Genie: Certify failed after %d attempts. Giving up.'):format(certify_state.max_retries))
@@ -3481,10 +3547,10 @@ windower.register_event('prerender', function()
 
     if solver_active and solver_wait_time > 0 then
         if objectiveCompleted then
-            local perm = solver_perms[solver_perm_idx]
+            local perm = solver_perms[solver_perm_idx] or {}
             local order = {}
             for i, lamp_pos in ipairs(perm) do
-                order[i] = get_lamp_letter(solver_lamps[lamp_pos].index)
+                if solver_lamps[lamp_pos] then order[#order+1] = get_lamp_letter(solver_lamps[lamp_pos].index) end
             end
             windower.add_to_chat(200, 'Genie SOLVER: Solved! (order: ' .. table.concat(order, ' -> ') .. ')')
             solver_active = false
@@ -3539,7 +3605,7 @@ windower.register_event('prerender', function()
 
         if currentZone == 77 or debugmode then
             local player = windower.ffxi.get_player()
-            local playerpos = windower.ffxi.get_mob_by_index(player.index)
+            local playerpos = player and windower.ffxi.get_mob_by_index(player.index)
 
             if playerpos ~= nil then
                 if currentZone == 77 then
